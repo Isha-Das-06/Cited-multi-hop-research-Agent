@@ -1,0 +1,50 @@
+services:
+  db:
+    image: pgvector/pgvector:pg16
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: research_agent
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d research_agent"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  backend:
+    build: ./backend
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgresql://postgres:postgres@db:5432/research_agent
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY}
+      CORS_ORIGINS: http://localhost:3000
+      INGEST_ENABLED: "true"
+      INGEST_INTERVAL_MINUTES: "60"
+      ARXIV_CATEGORIES: cs.CL,cs.IR
+      RAW_DOCS_DIR: /app/data/raw
+    ports:
+      - "8000:8000"
+    volumes:
+      - model-cache:/models      # HuggingFace weights (embedder + reranker)
+      - raw-docs:/app/data/raw   # raw document archive (object storage in prod)
+
+  frontend:
+    build:
+      context: ./frontend
+      args:
+        NEXT_PUBLIC_API_URL: http://localhost:8000
+    depends_on:
+      - backend
+    ports:
+      - "3000:3000"
+
+volumes:
+  pgdata:
+  model-cache:
+  raw-docs:
